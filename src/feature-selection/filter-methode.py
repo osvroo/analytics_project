@@ -18,7 +18,7 @@ from sklearn.feature_selection import SelectKBest, f_classif
 # 1. Daten laden
 # ------------------------------------------------------------
 # Falls sample_df_copy als CSV vorliegt:
-df = pd.read_csv("data/sample_df_copy.csv")
+df = pd.read_csv("../../data/sample_df_copy.csv")
 
 # Falls sample_df_copy schon als DataFrame existiert, dann stattdessen:
 # df = sample_df_copy.copy()
