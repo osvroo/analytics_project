@@ -1,62 +1,64 @@
 import pandas as pd
-from sklearn.impute import SimpleImputer
-from sklearn.model_selection import train_test_split
+import numpy as np
 from sklearn.linear_model import LogisticRegression
-from sklearn.metrics import classification_report, accuracy_score, f1_score, roc_auc_score
+from sklearn.preprocessing import StandardScaler
+from sklearn.impute import SimpleImputer
+from sklearn.metrics import classification_report, accuracy_score, f1_score, roc_auc_score, confusion_matrix
 
-# Daten laden
-df = pd.read_csv("../../data/sample_df_copy_1.csv")
+# 1. Daten laden
+train_df = pd.read_csv('../../data/train_encoded.csv')
+test_df = pd.read_csv('../../data/test_encoded.csv')
 
-# Top-Features aus Filter-Methode laden
-feature_df = pd.read_csv("../../outputs/feature_selection_filter.csv")
-selected_features = feature_df["feature"].tolist()
+# 2. X und y definieren
+target = 'order'
+X_train = train_df.drop(columns=[target])
+y_train = train_df[target]
+X_test = test_df.drop(columns=[target])
+y_test = test_df[target]
 
-# X und y definieren
-y = df["order"]
-X = df.drop(columns=["order"])
+# 3. Fehlende Werte (NaN) behandeln (WICHTIG für Logistische Regression)
+# Wir füllen NaNs mit dem Median der jeweiligen Spalte
+imputer = SimpleImputer(strategy='median')
+X_train_imputed = imputer.fit_transform(X_train)
+X_test_imputed = imputer.transform(X_test)
 
-# One-Hot-Encoding
-X = pd.get_dummies(X, drop_first=False)
+# 4. Skalierung
+scaler = StandardScaler()
+X_train_scaled = scaler.fit_transform(X_train_imputed)
+X_test_scaled = scaler.transform(X_test_imputed)
 
-# NaNs sinnvoll behandeln
-if "competitorPrice" in X.columns:
-    X["competitorPrice"] = X["competitorPrice"].fillna(0)
-
-if "price_diff_competitor" in X.columns:
-    X["price_diff_competitor"] = X["price_diff_competitor"].fillna(0)
-
-# Restliche NaNs imputieren
-imputer = SimpleImputer(strategy="median")
-X_imputed = pd.DataFrame(imputer.fit_transform(X), columns=X.columns)
-
-# Nur ausgewählte Features verwenden
-selected_features = [col for col in selected_features if col in X_imputed.columns]
-X_selected = X_imputed[selected_features]
-
-# Train-Test-Split
-X_train, X_test, y_train, y_test = train_test_split(
-    X_selected, y,
-    test_size=0.2,
-    random_state=42,
-    stratify=y
-)
-
-# Modell trainieren
+# 5. Modell initialisieren
+# n_jobs wurde entfernt, da es in neueren Versionen für LogisticRegression ignoriert wird
 model_log = LogisticRegression(
-    max_iter=1000,
-    class_weight="balanced"
+    max_iter=2000,
+    class_weight="balanced",
+    random_state=42
 )
 
-model_log.fit(X_train, y_train)
 
-# Vorhersagen
-y_pred = model_log.predict(X_test)
-y_prob = model_log.predict_proba(X_test)[:, 1]
 
-# Evaluation
-print("Accuracy:", accuracy_score(y_test, y_pred))
-print("F1-Score:", f1_score(y_test, y_pred))
-print("ROC-AUC:", roc_auc_score(y_test, y_prob))
 
-print("\nClassification Report:")
+# 6. Training
+print("Starte Training der Logistischen Regression (mit Imputing)...")
+model_log.fit(X_train_scaled, y_train)
+print("Training abgeschlossen!")
+
+# 7. Vorhersagen
+y_pred = model_log.predict(X_test_scaled)
+y_prob = model_log.predict_proba(X_test_scaled)[:, 1]
+
+# 8. Evaluation
+print("\nAccuracy:", round(accuracy_score(y_test, y_pred), 4))
+print("ROC-AUC:", round(roc_auc_score(y_test, y_prob), 4))
+
+print("\nKlassifikationsbericht:")
 print(classification_report(y_test, y_pred))
+
+# Koeffizienten-Analyse
+importance_df = pd.DataFrame({
+    "feature": X_train.columns,
+    "coefficient": model_log.coef_[0]
+}).sort_values(by="coefficient", ascending=False)
+
+print("\nTop positive Einflüsse:")
+print(importance_df.head(10))
