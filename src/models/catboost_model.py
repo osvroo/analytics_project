@@ -2,6 +2,9 @@ import pandas as pd
 from catboost import CatBoostClassifier
 from sklearn.metrics import classification_report, accuracy_score, confusion_matrix, roc_auc_score
 import os
+import matplotlib.pyplot as plt
+import seaborn as sns
+
 
 # 1. Pfade setzen (wie bei deinen anderen Skripten)
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -70,3 +73,45 @@ print(classification_report(y_test, y_pred_custom))
 from sklearn.metrics import roc_auc_score
 print(f"ROC AUC Score: {roc_auc_score(y_test, y_pred_proba):.4f}")
 print("=" * 50)
+
+
+# ==========================================
+# 7. FEATURE IMPORTANCE (Tabelle & Plot)
+# ==========================================
+
+# Feature Wichtigkeiten aus dem CatBoost Modell abfragen
+feature_importances = model.get_feature_importance()
+
+# In ein schönes Pandas DataFrame umwandeln und absteigend sortieren
+importance_df = pd.DataFrame({
+    'feature': X_train.columns,
+    'importance': feature_importances
+}).sort_values(by='importance', ascending=False)
+
+# Top 15 in der Konsole ausgeben
+print("\nTop 15 Features für CatBoost:")
+print(importance_df.head(15).to_string(index=False))
+
+# --- Plot erstellen ---
+plt.figure(figsize=(10, 8))
+# Wir plotten die Top 15 Features horizontal (barh)
+sns.barplot(
+    x='importance',
+    y='feature',
+    data=importance_df.head(15),
+    palette='viridis' # Ein professionelles, farbenblind-freundliches Farbschema
+)
+
+plt.title('Top 15 wichtigste Features (CatBoost Modell)', fontsize=16, fontweight='bold')
+plt.xlabel('Wichtigkeit (in %)', fontsize=12)
+plt.ylabel('Feature', fontsize=12)
+plt.tight_layout() # Sorgt dafür, dass keine Labels abgeschnitten werden
+
+# Bild speichern
+plot_filename = os.path.join(BASE_DIR, "catboost_feature_importance.png")
+plt.savefig(plot_filename, dpi=300) # dpi=300 für hohe (druckfähige) Qualität
+print(f"\n✅ Feature Importance Plot gespeichert unter: {plot_filename}")
+
+# Optional: Wenn du willst, dass sich beim Ausführen ein Fenster mit dem Bild öffnet,
+# entferne die Raute (#) in der nächsten Zeile:
+plt.show()
