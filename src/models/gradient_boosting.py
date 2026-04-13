@@ -36,25 +36,10 @@ os.makedirs(OUTPUT_DIR, exist_ok=True)
 
 # ── 1. Daten laden ───────────────────────────────────────────────────────────
 def load_data():
-    """Trainings- und Testdaten laden und fehlende Werte auffüllen."""
-    # Priorität: v3 (50/50 balanced) → v2 (75/25 + Target Enc) → v1 (Original)
-    v3_train = os.path.join(DATA_DIR, "train_encoded_v3.csv")
-    v3_test = os.path.join(DATA_DIR, "test_encoded_v3.csv")
-    v2_train = os.path.join(DATA_DIR, "train_encoded_v2.csv")
-    v2_test = os.path.join(DATA_DIR, "test_encoded_v2.csv")
-
-    if os.path.exists(v3_train) and os.path.exists(v3_test):
-        print("Lade v3-Daten (50/50 balanced + Target Encoding)...\n")
-        train_df = pd.read_csv(v3_train)
-        test_df = pd.read_csv(v3_test)
-    elif os.path.exists(v2_train) and os.path.exists(v2_test):
-        print("Lade v2-Daten (75/25 + Target Encoding)...\n")
-        train_df = pd.read_csv(v2_train)
-        test_df = pd.read_csv(v2_test)
-    else:
-        print("Lade Originaldaten (v1)...\n")
-        train_df = pd.read_csv(os.path.join(DATA_DIR, "train_encoded.csv"))
-        test_df = pd.read_csv(os.path.join(DATA_DIR, "test_encoded.csv"))
+    """Trainings- und Testdaten laden (kNN-imputiert, keine fehlenden Werte)."""
+    train_df = pd.read_csv(os.path.join(DATA_DIR, "train_encoded_kNN.csv"))
+    test_df = pd.read_csv(os.path.join(DATA_DIR, "test_encoded_kNN.csv"))
+    print("Lade kNN-Daten (fehlende Werte mit kNN imputiert)...\n")
 
     TARGET = "order"
 
@@ -63,13 +48,6 @@ def load_data():
 
     X_test = test_df.drop(columns=[TARGET])
     y_test = test_df[TARGET]
-
-    # Fehlende Werte mit Median auffüllen (competitorPrice, price_diff_competitor)
-    for col in X_train.columns:
-        if X_train[col].isnull().any():
-            median_val = X_train[col].median()
-            X_train[col] = X_train[col].fillna(median_val)
-            X_test[col] = X_test[col].fillna(median_val)
 
     print(f"Trainingsdaten:   {X_train.shape}")
     print(f"Testdaten:        {X_test.shape}")
