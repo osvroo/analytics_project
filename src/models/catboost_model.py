@@ -37,9 +37,9 @@ def run_catboost_final():
     # ── 3. MODELL INITIALISIEREN ─────────────────────────────────────────────
     # Da CatBoost auf CPU sehr effizient ist, nutzen wir thread_count=-1
     model = CatBoostClassifier(
-        iterations=1000,
+        iterations=977,
         learning_rate=0.05,
-        depth=11,
+        depth=10,
         eval_metric='AUC',
         random_seed=42,
         verbose=100,
