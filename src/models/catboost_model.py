@@ -37,9 +37,9 @@ def run_catboost_final():
     # ── 3. MODELL INITIALISIEREN ─────────────────────────────────────────────
     # Da CatBoost auf CPU sehr effizient ist, nutzen wir thread_count=-1
     model = CatBoostClassifier(
-        iterations=1500,
+        iterations=977,
         learning_rate=0.05,
-        depth=9,
+        depth=10,
         eval_metric='AUC',
         random_seed=42,
         verbose=100,
@@ -51,12 +51,12 @@ def run_catboost_final():
     model.fit(
         X_train, y_train,
         eval_set=(X_test, y_test),
-        #early_stopping_rounds=50
+        early_stopping_rounds=50
     )
 
     # ── 5. VORHERSAGEN MIT OPTIMALEM THRESHOLD ───────────────────────────────
 
-    custom_threshold = 0.23
+    custom_threshold = 0.22
     y_probs = model.predict_proba(X_test)[:, 1]
     y_pred_custom = (y_probs >= custom_threshold).astype(int)
 

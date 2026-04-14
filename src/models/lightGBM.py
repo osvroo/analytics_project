@@ -12,8 +12,8 @@ PROJECT_DIR = os.path.join(BASE_DIR, "..", "..")
 DATA_DIR = os.path.join(PROJECT_DIR, "data")
 
 # Wir nutzen die aufbereiteten Daten aus dem IterativeImputer (LightGBM)
-TRAIN_FILE = os.path.join(DATA_DIR, "train_encoded_kNN.csv")
-TEST_FILE = os.path.join(DATA_DIR, "test_encoded_kNN.csv")
+TRAIN_FILE = os.path.join(DATA_DIR, "train_encoded_imputed.csv")
+TEST_FILE = os.path.join(DATA_DIR, "test_encoded_imputed.csv")
 
 
 def run_lightgbm_final():
@@ -36,15 +36,14 @@ def run_lightgbm_final():
 
     # ── 3. MODELL INITIALISIEREN ─────────────────────────────────────────────
     model = lgb.LGBMClassifier(
-        objective='binary',
-        n_estimators=500,
+        n_estimators=300,
         learning_rate=0.05,
-        #max_depth=5,
-        num_leaves=63,
-        #min_child_samples=50,
-        #subsample=0.8,
-        #colsample_bytree=0.8,
-        #random_state=42,
+        max_depth=5,
+        num_leaves=25,
+        min_child_samples=50,
+        subsample=0.8,
+        colsample_bytree=0.8,
+        random_state=42,
         n_jobs=-1,  # Volle CPU-Power
         verbose=-1
     )
@@ -54,7 +53,7 @@ def run_lightgbm_final():
     model.fit(X_train, y_train)
 
     # ── 5. VORHERSAGEN MIT OPTIMALEM THRESHOLD ───────────────────────────────
-    custom_threshold = 0.23
+    custom_threshold = 0.22
     y_probs = model.predict_proba(X_test)[:, 1]
     y_pred_custom = (y_probs >= custom_threshold).astype(int)
 
