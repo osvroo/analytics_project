@@ -3,3 +3,8 @@ numpy~=2.4.2
 matplotlib~=3.10.8
 datetime~=6.0
 pathlib~=1.0.1
+pandas
+numpy
+optuna
+tensorflow
+scikit-learn

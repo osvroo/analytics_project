@@ -1,94 +1,117 @@
 import pandas as pd
+import numpy as np
+import os
+import time
 from sklearn.preprocessing import StandardScaler
 from sklearn.impute import KNNImputer
-import os
 
-# ── Pfade ─────────────────────────────────────────────────────────────────────
+# =========================================================
+# 1. PFADE DEFINIEREN
+# =========================================================
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 PROJECT_DIR = os.path.join(BASE_DIR, "..", "..")
 DATA_DIR = os.path.join(PROJECT_DIR, "data")
 
+# Wir laden direkt die sauberen OHE-Dateien
+TRAIN_PATH = os.path.join(DATA_DIR, "train_encoded_ohe.csv")
+VAL_PATH = os.path.join(DATA_DIR, "val_encoded_ohe.csv")
+TEST_PATH = os.path.join(DATA_DIR, "test_encoded_ohe.csv")
 
-def apply_knn_imputation(k=5):
-    """
-    Lädt die fertig bereinigten Dateien train_encoded.csv und test_encoded.csv,
-    füllt fehlende Werte (NaNs) mittels kNN-Imputation auf und speichert sie
-    als train_encoded_kNN.csv und test_encoded_kNN.csv ab.
-    """
-    print("\n" + "=" * 60)
-    print(f"Starte kNN-Imputation (k={k}) für bestehende Dateien")
+# Ausgabe-Pfade
+OUT_TRAIN_PATH = os.path.join(DATA_DIR, "train_encoded_imputed.csv")
+OUT_VAL_PATH = os.path.join(DATA_DIR, "val_encoded_imputed.csv")
+OUT_TEST_PATH = os.path.join(DATA_DIR, "test_encoded_imputed.csv")
+
+
+def apply_knn_imputation(k=13):
+    print("=" * 60)
+    print(f"🚀 Starte kNN-Imputation (k={k})")
     print("=" * 60)
 
-    # Pfade definieren
-    train_path = os.path.join(DATA_DIR, "train_encoded.csv")
-    test_path = os.path.join(DATA_DIR, "test_encoded.csv")
-
-    # Prüfen, ob die Dateien existieren
-    if not os.path.exists(train_path) or not os.path.exists(test_path):
-        print(
-            f" Fehler: Die Dateien train_encoded.csv und/oder test_encoded.csv wurden in '{DATA_DIR}' nicht gefunden.")
+    # =========================================================
+    # 2. DATEN LADEN
+    # =========================================================
+    print("Lade OHE-Dateien (Train, Val, Test)...")
+    if not os.path.exists(TRAIN_PATH) or not os.path.exists(VAL_PATH) or not os.path.exists(TEST_PATH):
+        print("❌ Fehler: Eine oder mehrere _ohe.csv Dateien fehlen. Wurde das OHE-Notebook ausgeführt?")
         return
 
-    # 1. Daten laden
-    print("Lade train_encoded.csv und test_encoded.csv...")
-    train_df = pd.read_csv(train_path)
-    test_df = pd.read_csv(test_path)
+    train_df = pd.read_csv(TRAIN_PATH, low_memory=False)
+    val_df = pd.read_csv(VAL_PATH, low_memory=False)
+    test_df = pd.read_csv(TEST_PATH, low_memory=False)
 
-    TARGET = "order"
-
-    # Features (X) und Zielvariable (y) trennen
-    X_train = train_df.drop(columns=[TARGET])
-    y_train = train_df[TARGET]
-
-    X_test = test_df.drop(columns=[TARGET])
-    y_test = test_df[TARGET]
-
-    # Info über fehlende Werte anzeigen
-    missing_train = X_train.isnull().sum()
     print(f"\nFehlende Werte VOR Imputation (Trainingsdaten):")
-    print(missing_train[missing_train > 0].to_dict())
+    missing_counts = train_df.isnull().sum()
+    print(missing_counts[missing_counts > 0].to_dict())
 
-    columns = X_train.columns
+    # Target (order) abtrennen, damit es nicht skaliert/imputiert wird
+    y_train = train_df['order']
+    X_train = train_df.drop(columns=['order'])
 
-    # 2. Skalieren (StandardScaler)
-    # WICHTIG: kNN berechnet Distanzen. Wenn eine Spalte Werte von 1-10 und
-    # eine andere von 1000-100000 hat, dominiert letztere die Distanz.
+    y_val = val_df['order']
+    X_val = val_df.drop(columns=['order'])
+
+    y_test = test_df['order']
+    X_test = test_df.drop(columns=['order'])
+
+    # =========================================================
+    # 3. SKALIEREN (Kritisch für kNN Distanzen!)
+    # =========================================================
     print("\nSkaliere die Daten für die kNN-Distanzberechnung...")
     scaler = StandardScaler()
+    
+    # Fit NUR auf Trainingsdaten, transformiere alle drei
     X_train_scaled = scaler.fit_transform(X_train)
+    X_val_scaled = scaler.transform(X_val)
     X_test_scaled = scaler.transform(X_test)
 
-    # 3. kNN-Imputation
-    print(f"Führe kNN-Imputation durch (n_neighbors={k}). Das kann einen Moment dauern...")
+    # =========================================================
+    # 4. DIE IMPUTATION
+    # =========================================================
+    print(f"\nBerechne fehlende Werte mit kNN (k={k}). Das kann einen Moment dauern...")
+    start_time = time.time()
+
     imputer = KNNImputer(n_neighbors=k)
-    # Fit & Transform auf Train, nur Transform auf Test (um Data Leakage zu vermeiden)
-    X_train_imputed = imputer.fit_transform(X_train_scaled)
-    X_test_imputed = imputer.transform(X_test_scaled)
+    
+    # Fit NUR auf Trainingsdaten, imputiere alle drei
+    X_train_imputed_scaled = imputer.fit_transform(X_train_scaled)
+    X_val_imputed_scaled = imputer.transform(X_val_scaled)
+    X_test_imputed_scaled = imputer.transform(X_test_scaled)
 
-    # 4. Zurückskalieren auf die Originalwerte
-    print("Skaliere die Daten zurück auf die Originalwerte...")
-    X_train_final = pd.DataFrame(scaler.inverse_transform(X_train_imputed), columns=columns)
-    X_test_final = pd.DataFrame(scaler.inverse_transform(X_test_imputed), columns=columns)
+    elapsed = time.time() - start_time
+    print(f"✅ Imputation abgeschlossen in {elapsed:.2f} Sekunden.")
 
-    # 5. Target-Spalte ('order') wieder anhängen
-    X_train_final[TARGET] = y_train.values
-    X_test_final[TARGET] = y_test.values
+    # =========================================================
+    # 5. ENTSKALIEREN UND EXPORTIEREN
+    # =========================================================
+    print("\nStelle die ursprünglichen Preis-Skalen wieder her...")
+    X_train_imputed = scaler.inverse_transform(X_train_imputed_scaled)
+    X_val_imputed = scaler.inverse_transform(X_val_imputed_scaled)
+    X_test_imputed = scaler.inverse_transform(X_test_imputed_scaled)
 
-    # 6. Speichern
-    out_train_path = os.path.join(DATA_DIR, "train_encoded_kNN.csv")
-    out_test_path = os.path.join(DATA_DIR, "test_encoded_kNN.csv")
+    # Zurück in Pandas DataFrames verwandeln (Spaltennamen von X_train übernehmen)
+    feature_cols = X_train.columns
+    train_imputed_df = pd.DataFrame(X_train_imputed, columns=feature_cols)
+    val_imputed_df = pd.DataFrame(X_val_imputed, columns=feature_cols)
+    test_imputed_df = pd.DataFrame(X_test_imputed, columns=feature_cols)
 
-    X_train_final.to_csv(out_train_path, index=False)
-    X_test_final.to_csv(out_test_path, index=False)
+    # Target (order) wieder ankleben
+    train_imputed_df['order'] = y_train.values
+    val_imputed_df['order'] = y_val.values
+    test_imputed_df['order'] = y_test.values
 
-    # Abschlussprüfung
-    remaining_missing = X_train_final.isnull().sum().sum()
-    print(f"\n✅ Vorgang abgeschlossen! Fehlende Werte NACH Imputation: {remaining_missing}")
-    print(f"Die neuen Dateien wurden gespeichert unter:")
-    print(f"   - {out_train_path}")
-    print(f"   - {out_test_path}")
+    print("\nSpeichere die neuen, vollständig lückenlosen Dateien...")
+    train_imputed_df.to_csv(OUT_TRAIN_PATH, index=False)
+    val_imputed_df.to_csv(OUT_VAL_PATH, index=False)
+    test_imputed_df.to_csv(OUT_TEST_PATH, index=False)
+
+    print("✅ Alle Dateien erfolgreich gespeichert!")
+    print(f"Train: {OUT_TRAIN_PATH}")
+    print(f"Val:   {OUT_VAL_PATH}")
+    print(f"Test:  {OUT_TEST_PATH}")
     print("=" * 60)
 
 
 if __name__ == "__main__":
+    # k=13 als Default, wie im Projekt-Briefing festgelegt
     apply_knn_imputation(k=13)
