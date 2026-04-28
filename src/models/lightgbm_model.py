@@ -1,6 +1,6 @@
 import pandas as pd
 import numpy as np
-import xgboost as xgb
+import xgboost_model as xgb
 import optuna
 from sklearn.metrics import classification_report, roc_auc_score, confusion_matrix, f1_score
 import warnings
