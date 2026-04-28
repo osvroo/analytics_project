@@ -42,3 +42,5 @@ env/
 .cache/
 *.log
 .tmp/
+data/
+.gitignore
