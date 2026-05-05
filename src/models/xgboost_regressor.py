@@ -11,7 +11,7 @@ warnings.filterwarnings("ignore", category=UserWarning)
 # 1. DATEN LADEN UND FILTERN
 # =========================================================
 
-print("Lade Daten fuer das Regressionstraining...")
+print("Lade Daten für das Regressionstraining...")
 train_df = pd.read_csv('../../data/train_encoded.csv', low_memory=False)
 val_df = pd.read_csv('../../data/val_encoded.csv', low_memory=False)
 test_df = pd.read_csv('../../data/test_encoded.csv', low_memory=False)
@@ -22,7 +22,7 @@ val_df = val_df[val_df['order'] == 1].copy()
 test_df = test_df[test_df['order'] == 1].copy()
 
 target = 'quantity'
-# Die Spalte 'order' hat nun keine Varianz mehr (immer 1), also koennen wir sie loeschen
+# Die Spalte 'order' hat nun keine Varianz mehr (immer 1), also können wir sie löschen
 cols_to_drop = [target, 'order']
 
 y_train = train_df[target]
@@ -56,8 +56,11 @@ def objective(trial):
         "tree_method": 'hist',
         "grow_policy": 'lossguide',
         "enable_categorical": True,
-        "eval_metric": "rmse", # Metrik fuer Regression angepasst
-        "n_estimators": 2000,
+        "eval_metric": "mae",
+        # HIER ANGEPASST: Poisson Regression für Zähldaten (Count Data)
+        "objective": "count:poisson",
+        # HIER ANGEPASST: n_estimators wird nun direkt von Optuna optimiert
+        "n_estimators": trial.suggest_int("n_estimators", 100, 1500, step=100),
         "learning_rate": trial.suggest_float("learning_rate", 0.01, 0.1, log=True),
         "max_depth": trial.suggest_int("max_depth", 3, 8),
         "max_leaves": trial.suggest_int("max_leaves", 31, 127),
@@ -66,32 +69,29 @@ def objective(trial):
         "subsample": trial.suggest_float("subsample", 0.6, 1.0),
         "reg_alpha": trial.suggest_float("reg_alpha", 1e-3, 1.0, log=True),
         "reg_lambda": trial.suggest_float("reg_lambda", 1e-3, 1.0, log=True),
-        "early_stopping_rounds": 50,
         "n_jobs": -1
     }
 
     model = xgb.XGBRegressor(**params)
 
+    # HIER ANGEPASST: eval_set und early_stopping entfernt, um Doppelnutzung zu vermeiden
     model.fit(
         X_train,
         y_train,
-        eval_set=[(X_val, y_val)],
         verbose=False
     )
 
     preds = model.predict(X_val)
-    # RMSE zur Minimierung berechnen
-    rmse = np.sqrt(mean_squared_error(y_val, preds))
-    return rmse
+    mae = mean_absolute_error(y_val, preds)
+    return mae
 
 # =========================================================
 # 3. OPTIMIERUNG UND TRAINING
 # =========================================================
 
-print("Starte Hyperparameter Optimierung mit Optuna...")
-# Ziel ist nun die Minimierung des Fehlers
+print("Starte Hyperparameter Optimierung mit Optuna (Ziel: MAE minimieren)...")
 study = optuna.create_study(direction="minimize")
-study.optimize(objective, n_trials=5)
+study.optimize(objective, n_trials=30)
 
 print("\nBeste gefundene Parameter:", study.best_params)
 
@@ -102,9 +102,10 @@ best_params.update({
     "tree_method": 'hist',
     "grow_policy": 'lossguide',
     "enable_categorical": True,
-    "eval_metric": "rmse",
-    "n_jobs": -1,
-    "early_stopping_rounds": 100
+    "eval_metric": "mae",
+    "objective": "count:poisson",
+    "n_jobs": -1
+    # n_estimators kommt nun direkt als bester Wert aus study.best_params
 })
 
 final_model = xgb.XGBRegressor(**best_params)
@@ -112,7 +113,6 @@ final_model = xgb.XGBRegressor(**best_params)
 final_model.fit(
     X_train,
     y_train,
-    eval_set=[(X_val, y_val)],
     verbose=100
 )
 
@@ -120,45 +120,56 @@ final_model.fit(
 # 4. FINALE EVALUATION
 # =========================================================
 
-print("\nFuehre finale Evaluation auf den Testdaten aus...")
-y_test_pred = final_model.predict(X_test)
+print("\nFühre finale Evaluation auf den Testdaten aus...")
+y_test_pred_raw = final_model.predict(X_test)
 
-# Nachbearbeitung der Vorhersagen:
+# 1. Auswertung OHNE Rundung (Rohe Modellvorhersagen)
+rmse_test_raw = np.sqrt(mean_squared_error(y_test, y_test_pred_raw))
+mae_test_raw = mean_absolute_error(y_test, y_test_pred_raw)
+
+print("\n ERGEBNISSE OHNE RUNDUNG (Rohe mathematische Werte) ")
+print(f"RMSE: {round(rmse_test_raw, 4)}")
+print(f"MAE:  {round(mae_test_raw, 4)}")
+
+# 2. Auswertung MIT Rundung (Business Case Logik)
 # Man kann keine halben Produkte kaufen und die Mindestmenge bei order=1 ist 1.
-y_test_pred = np.maximum(1, np.round(y_test_pred))
+y_test_pred_rounded = np.maximum(1, np.round(y_test_pred_raw))
 
-# KORREKTUR: rmse_test benennen und y_test sowie y_test_pred verwenden
-rmse_test = np.sqrt(mean_squared_error(y_test, y_test_pred))
-mae_test = mean_absolute_error(y_test, y_test_pred)
+rmse_test_rounded = np.sqrt(mean_squared_error(y_test, y_test_pred_rounded))
+mae_test_rounded = mean_absolute_error(y_test, y_test_pred_rounded)
 
-print(f"Finaler RMSE auf Testdaten: {round(rmse_test, 4)}")
-print(f"Finaler MAE (Mittlerer absoluter Fehler) auf Testdaten: {round(mae_test, 4)}")
+print("\n ERGEBNISSE MIT RUNDUNG (Finale Business Logik) ")
+print(f"RMSE: {round(rmse_test_rounded, 4)}")
+print(f"MAE:  {round(mae_test_rounded, 4)}")
 
 feature_importance = pd.DataFrame({
     "feature": X_train.columns,
     "importance": final_model.feature_importances_
 }).sort_values(by="importance", ascending=False)
 
-print("\nTop 15 Features fuer die Vorhersage der Menge:")
+print("\nTop 15 Features für die Vorhersage der Menge:")
 print(feature_importance.head(15))
 
 # =========================================================
 # 5. EXPORT DER ERGEBNISSE (REGRESSION)
 # =========================================================
 
-# Passe den Namen fuer jedes Modell an
 report_filename = "../../outputs/report_xgboost_regressor.txt"
 
 with open(report_filename, "w") as f:
     f.write("=========================================\n")
-    f.write("MODELL: XGBoost Regressor (Bestellmenge)\n")
+    f.write("MODELL: XGBoost Regressor (Bestellmenge, MAE optimiert, Poisson)\n")
     f.write("=========================================\n\n")
 
-    f.write(f"Finaler RMSE auf Testdaten: {round(rmse_test, 4)}\n")
-    f.write(f"Finaler MAE auf Testdaten: {round(mae_test, 4)}\n\n")
+    f.write(" ERGEBNISSE OHNE RUNDUNG \n")
+    f.write(f"Roher RMSE auf Testdaten: {round(rmse_test_raw, 4)}\n")
+    f.write(f"Roher MAE auf Testdaten:  {round(mae_test_raw, 4)}\n\n")
+
+    f.write(" ERGEBNISSE MIT RUNDUNG (Business Case) \n")
+    f.write(f"Finaler RMSE auf Testdaten: {round(rmse_test_rounded, 4)}\n")
+    f.write(f"Finaler MAE auf Testdaten:  {round(mae_test_rounded, 4)}\n\n")
 
     f.write("TOP 15 FEATURES:\n")
-    # Zeige hier ruhig auch 20 Features, um es mit der Klassifikation zu vergleichen
     f.write(feature_importance.head(15).to_string(index=False) + "\n")
 
 print(f"\nDie Ergebnisse wurden erfolgreich in {report_filename} gespeichert!")
