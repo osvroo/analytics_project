@@ -32,8 +32,6 @@ categorical_features = [
     "manufacturer_grouped", "availability_trans"
 ]
 
-# FIX 1: Kategorien synchronisieren
-# Wir nutzen das Kategoriensystem von X_train für alle anderen Sets.
 for col in categorical_features:
     X_train[col] = X_train[col].astype("category")
     X_val[col] = pd.Categorical(X_val[col], categories=X_train[col].cat.categories)
@@ -46,7 +44,6 @@ ratio = float(y_train.value_counts()[0]) / y_train.value_counts()[1]
 # =========================================================
 
 def objective(trial):
-    # Erlaube eine leichte Variation der Ratio für die optimale Precision/Recall Balance
     scale_weight_tuned = trial.suggest_float("scale_pos_weight", ratio * 0.85, ratio * 1.15)
 
     params = {

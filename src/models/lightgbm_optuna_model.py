@@ -33,7 +33,6 @@ categorical_features = [
     "manufacturer_grouped", "availability_trans"
 ]
 
-# Kategorien synchronisieren
 for col in categorical_features:
     X_train[col] = X_train[col].astype("category")
     X_val[col] = pd.Categorical(X_val[col], categories=X_train[col].cat.categories)
@@ -86,7 +85,7 @@ def objective(trial):
 
 print("Starte Hyperparameter Optimierung mit Optuna...")
 study = optuna.create_study(direction="maximize")
-study.optimize(objective, n_trials=5)
+study.optimize(objective, n_trials=25)
 
 print("\nBeste gefundene Parameter:", study.best_params)
 

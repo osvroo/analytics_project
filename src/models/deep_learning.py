@@ -51,7 +51,6 @@ def load_and_prep_data():
     val_df = pd.read_csv(VAL_PATH, low_memory=False)
     test_df = pd.read_csv(TEST_PATH, low_memory=False)
 
-    # Downcasting für schnellere Tensor-Operationen auf der GPU
     X_train = train_df.drop(columns=['order']).astype('float32')
     y_train = train_df['order'].astype('int8')
     
@@ -61,7 +60,6 @@ def load_and_prep_data():
     X_test = test_df.drop(columns=['order']).astype('float32')
     y_test = test_df['order'].astype('int8')
 
-    # Class Weights berechnen (Behebt den Majority-Collapse)
     classes = np.unique(y_train)
     weights = compute_class_weight('balanced', classes=classes, y=y_train)
     class_weight_dict = {classes[0]: weights[0], classes[1]: weights[1]}
@@ -91,7 +89,6 @@ def create_model(trial, input_dim):
         dropout_rate = trial.suggest_float(f'dropout_l{i}', 0.2, 0.5)
         model.add(Dropout(dropout_rate))
 
-    # Output Layer
     model.add(Dense(1, activation='sigmoid'))
     
     lr = trial.suggest_float('learning_rate', 1e-4, 1e-2, log=True)
@@ -108,7 +105,7 @@ def objective(trial, X_train, y_train, X_val, y_val, class_weight_dict):
     model = create_model(trial, X_train.shape[1])
     
     early_stop = EarlyStopping(
-        monitor='val_val_auc', # Keras hängt bei Validierungs-Metriken oft "val_" davor
+        monitor='val_val_auc',
         mode='max', 
         patience=5, 
         restore_best_weights=True
@@ -134,7 +131,7 @@ def main():
     setup_gpu()
     X_train, y_train, X_val, y_val, X_test, y_test, class_weight_dict = load_and_prep_data()
     
-    print(f"\n🚀 Starte Neural Architecture Search ({N_TRIALS} Trials)...")
+    print(f"\n Starte Neural Architecture Search ({N_TRIALS} Trials)...")
     study = optuna.create_study(direction='maximize', study_name="Keras_Binary_Classification")
     
     study.optimize(
@@ -143,7 +140,7 @@ def main():
     )
     
     print("\n" + "="*60)
-    print(f"🏆 BESTER TRIAL (Val ROC-AUC): {study.best_value:.4f}")
+    print(f"BESTER TRIAL (Val ROC-AUC): {study.best_value:.4f}")
     print("Beste Parameter:")
     for key, value in study.best_params.items():
         print(f"  {key}: {value}")
@@ -162,10 +159,9 @@ def main():
         callbacks=[early_stop],
         verbose=1
     )
-    
-    # Finale Vorhersage auf strikt ungesehenen TEST-Daten
+
     print("\n" + "="*60)
-    print("📊 FINALE EVALUIERUNG AUF TEST-DATEN")
+    print("FINALE EVALUIERUNG AUF TEST-DATEN")
     print("="*60)
     
     y_pred_proba = best_model.predict(X_test, batch_size=BATCH_SIZE).flatten()
@@ -184,6 +180,5 @@ def main():
     print(confusion_matrix(y_test, y_pred_business))
 
 if __name__ == '__main__':
-    # GPU/CUDA Warnungen (Info-Ebene) unterdrücken, nur echte Errors zeigen
     os.environ['TF_CPP_MIN_LOG_LEVEL'] = '2' 
     main()

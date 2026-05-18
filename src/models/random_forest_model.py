@@ -33,12 +33,12 @@ categorical_features = [
 ]
 
 print("Bereite Daten fuer den Random Forest vor (NaNs und Kategorien)...")
-# Random Forest in sklearn kann nicht nativ mit NaNs umgehen
+
 X_train = X_train.fillna(-999)
 X_val = X_val.fillna(-999)
 X_test = X_test.fillna(-999)
 
-# Kategorien in numerische Codes umwandeln
+
 for col in categorical_features:
     X_train[col] = X_train[col].astype("category")
     # Zuerst Kategorien von Train auf Val/Test uebertragen, dann in Codes umwandeln

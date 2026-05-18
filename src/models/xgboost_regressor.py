@@ -17,7 +17,7 @@ train_df = pd.read_csv('../../data/train_encoded.csv', low_memory=False)
 val_df = pd.read_csv('../../data/val_encoded.csv', low_memory=False)
 test_df = pd.read_csv('../../data/test_encoded.csv', low_memory=False)
 
-# Nur erfolgreiche Bestellungen filtern (order == 1)
+
 train_df = train_df[train_df['order'] == 1].copy()
 val_df = val_df[val_df['order'] == 1].copy()
 test_df = test_df[test_df['order'] == 1].copy()
@@ -40,7 +40,7 @@ categorical_features = [
     "manufacturer_grouped", "availability_trans"
 ]
 
-# Kategorien synchronisieren
+
 for col in categorical_features:
     X_train[col] = X_train[col].astype("category")
     X_val[col] = pd.Categorical(X_val[col], categories=X_train[col].cat.categories)
@@ -54,10 +54,10 @@ y_train_class = (y_train > 1).astype(int)
 y_val_class = (y_val > 1).astype(int)
 y_test_class = (y_test > 1).astype(int)
 
-# Gewicht für die Minderheitsklasse
+
 pos_weight = (len(y_train_class) - sum(y_train_class)) / sum(y_train_class)
 
-# Validierungsset strikt in Optuna Set und Evaluation Set aufteilen
+
 X_val_opt, X_val_eval, y_val_opt, y_val_eval = train_test_split(
     X_val, y_val, test_size=0.5, random_state=42, stratify=y_val_class
 )
@@ -65,7 +65,7 @@ X_val_opt, X_val_eval, y_val_opt, y_val_eval = train_test_split(
 y_val_class_opt = (y_val_opt > 1).astype(int)
 y_val_class_eval = (y_val_eval > 1).astype(int)
 
-# Regressionsdaten aus den jeweiligen Splits extrahieren
+
 mask_train_reg = y_train > 1
 X_train_reg = X_train[mask_train_reg]
 y_train_reg = y_train[mask_train_reg]
